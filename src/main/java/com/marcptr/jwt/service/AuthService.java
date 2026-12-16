@@ -49,9 +49,6 @@ public class AuthService {
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
-
-        log.info("Login attempt received");
-
         UsernamePasswordAuthenticationToken authRequest =
                 new UsernamePasswordAuthenticationToken(
                         request.usernameOrEmail(),
@@ -62,7 +59,6 @@ public class AuthService {
         try {
             auth = authenticationManager.authenticate(authRequest);
         } catch (AuthenticationException e) {
-            log.warn("Login failed: invalid credentials");
             throw new InvalidCredentialsException(
                     ErrorCode.INVALID_CREDENTIALS);
         }
@@ -72,8 +68,6 @@ public class AuthService {
         User user = userRepository.findByIdForUpdate(authenticatedUser.getId())
                 .orElseThrow(() ->
                         new IllegalStateException("User not found"));
-
-        log.info("Login successful");
 
         int maxSessions = sessionPolicyService.getMaxSessions();
         tokenService.enforceSessionLimit(user, maxSessions);
@@ -90,8 +84,6 @@ public class AuthService {
                 TokenType.REFRESH,
                 familyId);
 
-        log.info("New session created");
-
         return new AuthResponse(
                 new AuthResponse.User(
                         user.getId(),
@@ -103,9 +95,6 @@ public class AuthService {
 
     @Transactional
     public RefreshResponse refresh(RefreshRequest request) {
-
-        log.info("Refresh token request received");
-
         String refreshToken = request.refreshToken();
 
         Claims claims;
@@ -113,7 +102,6 @@ public class AuthService {
         try {
             claims = jwtService.extractClaim(refreshToken, c -> c);
         } catch (JwtException | IllegalArgumentException e) {
-            log.warn("Refresh rejected: invalid JWT");
             throw new JwtAuthenticationException(
                     ErrorCode.INVALID_TOKEN,
                     messageResolver.resolveMessage(ErrorCode.INVALID_TOKEN));
@@ -123,7 +111,6 @@ public class AuthService {
         String jti = claims.getId();
 
         if (username == null || jti == null) {
-            log.warn("Refresh rejected: missing required claims");
             throw new JwtAuthenticationException(
                     ErrorCode.INVALID_TOKEN,
                     messageResolver.resolveMessage(ErrorCode.INVALID_TOKEN));
@@ -132,13 +119,11 @@ public class AuthService {
         User user = (User) userService.loadUserByUsername(username);
 
         Token storedToken = tokenRepository.findByJtiForUpdate(jti)
-                .orElseThrow(() -> {
-                    log.warn("Refresh rejected: token not found");
-                    return new JwtAuthenticationException(
-                            ErrorCode.INVALID_TOKEN,
-                            messageResolver.resolveMessage(
-                                    ErrorCode.TOKEN_NOT_FOUND));
-                });
+                .orElseThrow(() ->
+                        new JwtAuthenticationException(
+                                ErrorCode.INVALID_TOKEN,
+                                messageResolver.resolveMessage(
+                                        ErrorCode.TOKEN_NOT_FOUND)));
 
         if (storedToken.isExpired()
                 || storedToken.isRevoked()
@@ -147,7 +132,6 @@ public class AuthService {
                 || !storedToken.getToken().equals(refreshToken)
                 || storedToken.getFamilyId() == null) {
 
-            log.warn("Refresh rejected: inactive or invalid session");
             throw new JwtAuthenticationException(
                     ErrorCode.INVALID_TOKEN,
                     messageResolver.resolveMessage(ErrorCode.INVALID_TOKEN));
@@ -158,7 +142,6 @@ public class AuthService {
                 user,
                 TokenType.REFRESH)) {
 
-            log.warn("Refresh rejected: JWT validation failed");
             throw new JwtAuthenticationException(
                     ErrorCode.INVALID_TOKEN,
                     messageResolver.resolveMessage(ErrorCode.INVALID_TOKEN));
@@ -178,8 +161,6 @@ public class AuthService {
                 TokenType.REFRESH,
                 familyId);
 
-        log.info("Refresh successful: token rotated");
-
         return new RefreshResponse(
                 newAccessToken,
                 newRefreshToken);
@@ -187,20 +168,15 @@ public class AuthService {
 
     @Transactional
     public AuthResponse.User register(RegisterRequest request) {
-
-        log.info("Registration attempt received");
-
         String username = request.username().trim();
         String email = request.email().trim().toLowerCase();
 
         if (userService.existsByUsername(username)) {
-            log.warn("Registration rejected: username already exists");
             throw new ResourceAlreadyExistsException(
                     ErrorCode.USERNAME_ALREADY_EXISTS);
         }
 
         if (userService.existsByEmail(email)) {
-            log.warn("Registration rejected: email already exists");
             throw new ResourceAlreadyExistsException(
                     ErrorCode.EMAIL_ALREADY_EXISTS);
         }
@@ -213,8 +189,6 @@ public class AuthService {
                 .build();
 
         User savedUser = userService.save(user);
-
-        log.info("User registration successful");
 
         return new AuthResponse.User(
                 savedUser.getId(),
