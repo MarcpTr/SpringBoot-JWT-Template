@@ -1,253 +1,685 @@
-
 # JWT Refresh Authentication API
 
-### Spring Boot 3 • Spring Security 6 • JWT • MariaDB
-A production-ready, secure RESTful API implementing **JWT Authentication (Access + Refresh Tokens)** using **Spring Boot 3** and **Spring Security 6**.
-[Try it](https://api-playground.marcpericot.es/)
-[![playground](https://marcpericot.es/images/projects/jwt.webp "playground")](https://api-playground.marcpericot.es/)
-The project demonstrates:
-* Stateless authentication
-* Token revocation and persistence
-* Role-Based Access Control (RBAC)
-* User-scoped resources (TODO Notes)
-* Clean, layered architecture
-# Tech Stack
+### Spring Boot 3.4 · Spring Security 6 · JWT · MariaDB
 
-* **Java 17+**
-* **Spring Boot 3.x**
-* **Spring Security 6**
-* **JWT**
-* **MariaDB**
-* **Spring Data JPA**
-* **Maven**
+A RESTful authentication and authorization API built with **Spring Boot 3**, **Spring Security 6** and **JSON Web Tokens (JWT)**.
 
+The project implements stateless authentication using short-lived access tokens and long-lived refresh tokens, including token rotation, server-side revocation, session management and Role-Based Access Control (RBAC).
 
+**Live Demo:** [API Playground](https://api-playground.marcpericot.es/)
 
-# Features
+[![API Playground](https://marcpericot.es/images/projects/jwt.webp)](https://api-playground.marcpericot.es/)
 
-## Authentication & Authorization
+## Features
 
-* User registration and login
-* JWT-based authentication:
-  * Short-lived **Access Tokens**
-  * Long-lived **Refresh Tokens**
-* Refresh token endpoint
-* Token revocation stored in database
-* Role-Based Access Control (RBAC)
-* Stateless security configuration (no HTTP sessions)
-## User authentication
-Base path:
+### Authentication & Authorization
+
+- User registration and login.
+- Authentication using username or email.
+- JWT-based authentication.
+- Short-lived access tokens.
+- Long-lived refresh tokens.
+- Automatic refresh token rotation.
+- Refresh token revocation and persistence.
+- Password hashing using BCrypt.
+- Role-Based Access Control (RBAC).
+- Stateless authentication with Spring Security.
+- Custom authentication and authorization exception handling.
+
+### Session Management
+
+- Retrieve all active user sessions.
+- Revoke a specific session.
+- Revoke all active sessions.
+- Configurable maximum number of concurrent sessions.
+- Automatic revocation of older sessions when the session limit is reached.
+- Session validation through refresh token state.
+
+### Administration
+
+- Automatically initializes an administrator account.
+- Administrator-only endpoints.
+- Dynamically configurable maximum sessions per user.
+- Configurable administrator credentials through environment variables.
+
+### Additional Features
+
+- Request validation using Jakarta Bean Validation.
+- Centralized exception handling.
+- Standardized API response structure.
+- Internationalized error messages (English and Spanish).
+- Configurable CORS origins.
+- Database persistence using Spring Data JPA.
+
+## Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Java 17 | Programming language |
+| Spring Boot 3.4.5 | Application framework |
+| Spring Security 6 | Authentication and authorization |
+| Spring Data JPA | Database persistence |
+| MariaDB | Relational database |
+| JJWT 0.11.5 | JWT generation and validation |
+| BCrypt | Password hashing |
+| Jakarta Validation | Request validation |
+| Maven | Dependency management and build |
+| Lombok | Boilerplate reduction |
+
+## Architecture
+
+The application follows a layered architecture, separating HTTP controllers, business logic, persistence and security responsibilities.
+
+```text
+src/main/java/com/marcptr/jwt/
+│
+├── config/
+│   ├── DataInitializer.java
+│   └── Messages.java
+│
+├── controller/
+│   ├── AuthController.java
+│   ├── SessionController.java
+│   └── AdminSecurityController.java
+│
+├── dto/
+│   ├── common/
+│   │   ├── ApiError.java
+│   │   └── ApiResponse.java
+│   ├── request/
+│   └── response/
+│
+├── exception/
+│   ├── FieldValidationException.java
+│   ├── GlobalExceptionHandler.java
+│   ├── InvalidCredentialsException.java
+│   ├── JwtAuthenticationException.java
+│   ├── ResourceAlreadyExistsException.java
+│   └── ResourceNotFoundException.java
+│
+├── model/
+│   ├── AppSetting.java
+│   ├── Token.java
+│   ├── User.java
+│   └── enums/
+│
+├── repository/
+│   ├── AppSettingRepository.java
+│   ├── TokenRepository.java
+│   └── UserRepository.java
+│
+├── security/
+│   ├── CustomAccessDeniedHandler.java
+│   ├── CustomAuthenticationEntryPoint.java
+│   ├── JwtAuthenticationFilter.java
+│   └── SecurityConfig.java
+│
+├── service/
+│   ├── AuthService.java
+│   ├── JwtService.java
+│   ├── SessionPolicyService.java
+│   ├── TokenService.java
+│   └── UserService.java
+│
+└── utils/
+    └── MessageResolver.java
 ```
+
+## API Documentation
+
+Base URL:
+
+```text
+http://localhost:8080
+```
+
+### 1. Authentication
+
+Base path:
+
+```text
 /api/auth
 ```
-| Endpoint | HTTP Method | Access Level  | Description                                  |
-| -------- | ----------- | ------------- | -------------------------------------------- |
-| `/register`      | POST        | Public | Register a new user account |
-| `/login`      | POST        |  Public| Authenticate a user and return an access token      |
-| `/refresh`      | POST        | Public| Generate new access and refresh tokens using a refresh token      |
 
----
-## Sessions
-Base path:
+| Endpoint | Method | Access | Description |
+|---|---|---|---|
+| `/register` | POST | Public | Register a new user |
+| `/login` | POST | Public | Authenticate and obtain JWT tokens |
+| `/refresh` | POST | Public | Rotate refresh token and generate new tokens |
+
+#### Register
+
+`POST /api/auth/register`
+
+Request:
+
+```json
+{
+  "username": "john",
+  "email": "john@example.com",
+  "password": "Password123!"
+}
 ```
+
+Validation rules:
+
+- Username: 2–10 alphanumeric characters.
+- Email: Must be a valid email address.
+- Password: At least 8 characters, including uppercase, lowercase, a number and a special character.
+
+Response: `201 Created`
+
+```json
+{
+  "success": true,
+  "data": {
+    "id": "UUID",
+    "email": "john@example.com",
+    "username": "john"
+  },
+  "error": null
+}
+```
+
+#### Login
+
+`POST /api/auth/login`
+
+Request:
+
+```json
+{
+  "usernameOrEmail": "john",
+  "password": "Password123!"
+}
+```
+
+Response: `200 OK`
+
+```json
+{
+  "success": true,
+  "data": {
+    "user": {
+      "id": "UUID",
+      "email": "john@example.com",
+      "username": "john"
+    },
+    "accessToken": "ACCESS_TOKEN",
+    "refreshToken": "REFRESH_TOKEN"
+  },
+  "error": null
+}
+```
+
+Both username and email can be used to authenticate.
+
+#### Refresh Tokens
+
+`POST /api/auth/refresh`
+
+Request:
+
+```json
+{
+  "refreshToken": "REFRESH_TOKEN"
+}
+```
+
+Response: `200 OK`
+
+```json
+{
+  "success": true,
+  "data": {
+    "accessToken": "NEW_ACCESS_TOKEN",
+    "refreshToken": "NEW_REFRESH_TOKEN"
+  },
+  "error": null
+}
+```
+
+The previous refresh token is revoked when a new token pair is generated.
+
+### 2. Session Management
+
+Base path:
+
+```text
 /api/sessions
 ```
-| Endpoint | HTTP Method | Access Level  | Description                                  |
-| -------- | ----------- | ------------- | -------------------------------------------- |
-| `/`      | GET| Authenticated | List all active sessions |
-| `/`      | DELETE|  Authenticated |Remove all active sessions      |
-| `/{id}`      | DELETE        | Authenticated | Remove a specific session    |
 
-## Admin 
+All endpoints require authentication.
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/sessions` | GET | Retrieve active sessions |
+| `/api/sessions` | DELETE | Revoke all active sessions |
+| `/api/sessions/{id}` | DELETE | Revoke a specific session |
+
+#### Retrieve Active Sessions
+
+`GET /api/sessions`
+
+Response:
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "tokenId": "UUID",
+      "createdAt": "2026-01-01T12:00:00"
+    }
+  ],
+  "error": null
+}
+```
+
+#### Revoke a Specific Session
+
+`DELETE /api/sessions/{id}`
+
+The session identifier is the `tokenId` returned by the sessions endpoint.
+
+Response: `204 No Content`
+
+Users can only revoke their own sessions.
+
+#### Revoke All Sessions
+
+`DELETE /api/sessions`
+
+Revokes all active refresh tokens belonging to the authenticated user.
+
+Response: `204 No Content`
+
+### 3. Administration
+
 Base path:
-```
-/api/admin
-```
-| Endpoint | HTTP Method | Access Level  | Description                                  |
-| -------- | ----------- | ------------- | -------------------------------------------- |
-| `/security/max-sessions`      | PUT| ROLE_ADMIN | Set the maximum number of active sessions per user |
 
-## Notes Module (User-Scoped Resource)
-
-Authenticated users can:
-* Create personal notes
-* Retrieve only their own notes
-* Access protected endpoints using a valid Access Token
-
-Base path:
-```
-/api/notes
-```
-| Endpoint | HTTP Method | Access Level  | Description                                  |
-| -------- | ----------- | ------------- | -------------------------------------------- |
-| `/`      | POST        | Authenticated | Create a new note for the authenticated user |
-| `/`      | GET         | Authenticated | Retrieve all notes of the authenticated user      |
-
-
-
-## RBAC Demonstration Endpoints
-
-Base path:
-
-```
-/api/test
+```text
+/api/admin/security
 ```
 
-| Endpoint  | Access Level  | Description                          |
-| --------- | ------------- | ------------------------------------ |
-| `/public` | Public        | No authentication required           |
-| `/user`   | USER / ADMIN  | Requires `ROLE_USER` or `ROLE_ADMIN` |
-| `/admin`  | ADMIN only    | Requires `ROLE_ADMIN`                |
-| `/whoami` | Authenticated | Returns username and role            |
+Administrator privileges (`ROLE_ADMIN`) are required.
 
-These endpoints demonstrate fine-grained authorization using Spring Security method-level security.
-# JWT Token Structure
+| Endpoint | Method | Access | Description |
+|---|---|---|---|
+| `/max-sessions` | PUT | ADMIN | Update maximum concurrent sessions |
 
-The API uses JSON Web Tokens (JWT) following the standard JWT claims, along with a few custom claims to support authentication and token rotation.
+#### Update Maximum Sessions
 
-## Common Claims
+`PUT /api/admin/security/max-sessions`
+
+Request:
+
+```json
+{
+  "maxSessions": 5
+}
+```
+
+Allowed values: 1–10.
+
+Response: `204 No Content`
+
+The configuration is persisted in the database and applied to subsequent logins.
+
+## JWT Token Design
+
+The application uses two types of JWT tokens.
+
+### Access Token
+
+Access tokens are short-lived and are used to authenticate requests to protected endpoints.
+
+### Refresh Token
+
+Refresh tokens have a longer lifetime and are used exclusively to obtain new token pairs.
+
+Refresh tokens are persisted in the database, allowing the application to revoke sessions and validate their state.
+
+### JWT Claims
 
 | Claim | Description |
-|-------|-------------|
-| `role` | User role (`ROLE_USER` or `ROLE_ADMIN`) used by Spring Security for authorization. |
-| `type` | Token type. Can be `ACCESS` or `REFRESH`. This prevents using a refresh token to access protected endpoints. |
-| `jti` | Unique identifier of the token (JWT ID). Used to uniquely identify and revoke individual tokens. |
-| `iss` | Issuer of the token. Identifies the application that generated the JWT. |
-| `sub` | Subject of the token. Contains the authenticated user's username. |
-| `aud` | Intended audience of the token. Identifies which application or service the token is meant for. |
-| `iat` | Issued At timestamp (Unix time). Indicates when the token was generated. |
-| `exp` | Expiration timestamp (Unix time). After this time the token is no longer valid. |
+|---|---|
+| `sub` | Authenticated username |
+| `role` | User role (`ROLE_USER` or `ROLE_ADMIN`) |
+| `type` | Token type (`ACCESS` or `REFRESH`) |
+| `jti` | Unique token identifier |
+| `iss` | Token issuer |
+| `aud` | Intended token audience |
+| `iat` | Token creation timestamp |
+| `exp` | Token expiration timestamp |
+| `refresh_jti` | Associated refresh token identifier (access tokens only) |
 
-## Access Token Additional Claim
-
-Access tokens include an additional claim:
-
-| Claim | Description |
-|-------|-------------|
-| `refresh_jti` | Contains the `jti` of the refresh token that generated the access token. This links both tokens together, making it possible to invalidate all access tokens derived from a revoked refresh token and support secure token rotation. |
-
-## Example Access Token Payload
+Example access token payload:
 
 ```json
 {
   "role": "ROLE_USER",
   "type": "ACCESS",
-  "jti": "3b1c4db5-ff8c-4d8f-8e5b-78b19d57d59a",
-  "refresh_jti": "f6db8471-7b1c-4d1d-a8cf-2e2dbd3d1844",
-  "iss": "jwt-refresh-auth-api",
-  "sub": "john_doe",
-  "aud": "jwt-refresh-auth-client",
-  "iat": 1721000000,
-  "exp": 1721000900
+  "jti": "access-token-uuid",
+  "refresh_jti": "refresh-token-uuid",
+  "iss": "jwt-auth-template",
+  "sub": "john",
+  "aud": "api-client",
+  "iat": 1760000000,
+  "exp": 1760000900
 }
 ```
 
-## Example Refresh Token Payload
+Example refresh token payload:
 
 ```json
 {
   "role": "ROLE_USER",
   "type": "REFRESH",
-  "jti": "f6db8471-7b1c-4d1d-a8cf-2e2dbd3d1844",
-  "iss": "jwt-refresh-auth-api",
-  "sub": "john_doe",
-  "aud": "jwt-refresh-auth-client",
-  "iat": 1721000000,
-  "exp": 1721604800
+  "jti": "refresh-token-uuid",
+  "iss": "jwt-auth-template",
+  "sub": "john",
+  "aud": "api-client",
+  "iat": 1760000000,
+  "exp": 1760604800
 }
 ```
 
-### Notes
+### Token Security
 
-- Every token has a unique `jti`, allowing individual revocation.
-- The `type` claim ensures that access and refresh tokens cannot be used interchangeably.
-- The `refresh_jti` claim is only present in access tokens and creates a secure relationship between an access token and the refresh token that issued it.
-- Authorization decisions are based on the `role` claim together with Spring Security's RBAC configuration.
-# Architecture
+The implementation includes the following security mechanisms:
 
-Layered architecture following clean separation of concerns:
+- HS256 signature verification.
+- Configurable token issuer and audience validation.
+- Access and refresh token type validation.
+- Unique token identifiers (`jti`).
+- Refresh token persistence and revocation.
+- Access token validation against the associated refresh token.
+- Automatic refresh token rotation.
+- Database-backed session invalidation.
+- Minimum 256-bit JWT signing secret.
 
+An access token becomes unusable when its associated refresh token is revoked or expired.
+
+## Authentication Flow
+
+The authentication lifecycle works as follows:
+
+```text
+       User
+        |
+        v
+      Login
+        |
+        v
+  Authentication
+        |
+        v
+ Generate Refresh Token
+        |
+        v
+ Generate Access Token
+        |
+        v
+ Persist Refresh Token
+        |
+        v
+ Return Both Tokens
+        |
+        v
+ Protected API Requests
+        |
+        v
+ Validate Access Token
+        |
+        v
+ Validate Refresh Session
+        |
+        v
+   Authorized Request
 ```
-src/main/java/com/example/jwt_demo
-│
-├── config        → DataInitializer, Security configuration & JWT filter
-├── controller    → AuthController, NoteController, TestController
-├── dto           → Authentication & request/response models
-├── model         → User, Token, Note, TokenType
-├── exception     → BusinessValidationException, BusinessValidationException 
-├── repository    → TokenRepository, UserRepository, NoteRepository
-├── service       → AuthService, JwtService,TokenService , TokenService, NoteService
-└── JwtRefreshAuthApplication.java
+
+When the access token expires:
+
+1. The client sends its refresh token to `/api/auth/refresh`.
+2. The API validates the JWT and checks its database record.
+3. The previous refresh token is revoked.
+4. A new refresh token is generated.
+5. A new access token is generated and linked to the new refresh token.
+6. Both new tokens are returned to the client.
+
+## Database Structure
+
+The application uses MariaDB with three main entities.
+
+### Users
+
+Stores registered user accounts and authentication information.
+
+| Field | Description |
+|---|---|
+| `id` | UUID primary key |
+| `username` | Unique username |
+| `email` | Unique email address |
+| `password` | BCrypt-hashed password |
+| `role` | User role |
+| `created_at` | Account creation timestamp |
+| `enabled` | Account enabled status |
+
+### Tokens
+
+Stores refresh token information and session state.
+
+| Field | Description |
+|---|---|
+| `id` | UUID primary key |
+| `token` | JWT token value |
+| `jti` | Unique JWT identifier |
+| `token_type` | Token type |
+| `revoked` | Revocation status |
+| `expired` | Expiration status |
+| `created_at` | Session creation timestamp |
+| `user_id` | Associated user |
+
+### App Settings
+
+Stores configurable application settings.
+
+| Field | Description |
+|---|---|
+| `id` | Primary key |
+| `config_key` | Configuration identifier |
+| `config_value` | Configuration value |
+
+Example:
+
+```text
+config_key: security.max_sessions
+config_value: 3
 ```
 
-# Configuration
+## Installation and Configuration
 
-Edit `application.properties`:
+### Requirements
 
-```properties
-spring.application.name=jwtRefreshToken-demo
-server.port=8080
-# DB config
-spring.datasource.url=jdbc:mariadb://localhost:3306/jwt_refresh_auth
-spring.datasource.username=root
-spring.datasource.password=
-spring.datasource.driver-class-name=org.mariadb.jdbc.Driver
-spring.jpa.hibernate.ddl-auto=update
-spring.jpa.show-sql=true
-spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.MariaDBDialect
-# JWT config
-jwt.secret=084894c7d31418cee00e6958b1f63abf6ef192fb83d88ee3759ca7af4abfdf49
-jwt.expiration=864000000
-jwt.refresh-expiration=894000000
-# Admin
-admin.username=Admin
-admin.password=u8SDDu322asy8DA
-admin.email=admin@admin.es
+- Java 17 or newer.
+- Maven 3.6+ (or use the included Maven Wrapper).
+- MariaDB.
+- Git.
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/YOUR_USERNAME/YOUR_REPOSITORY.git
+cd YOUR_REPOSITORY
 ```
 
-# Database Structure
+### 2. Create the Database
 
+Create a MariaDB database:
 
- 1. **Users**
+```sql
+CREATE DATABASE jwt_auth;
+```
 
-| # | Name      | type                                   | Description|
-|---|------------|----------------------------------------|------------|
-| 1 | id         | bigint(20)                             |    Unique identifier of the User|
-| 2 | created_at | datetime(6)                            |    Date and time when the user was created        |
-| 3 | email      | varchar(255)                           |  User’s email address, unique for each account          |
-| 4 | password   | varchar(255)                           |  User’s encrypted password          |
-| 5 | username   | varchar(255)                           |  Username displayed on the platform        |
-| 6 | role       | enum('ROLE_ADMIN', 'ROLE_USER')        |    User role that determines access permissions        |
+### 3. Configure Environment Variables
+
+The application uses environment variables instead of hardcoded credentials.
+
+| Variable | Description | Default |
+|---|---|---|
+| `DB_URL` | MariaDB JDBC connection URL | Required |
+| `DB_USERNAME` | Database username | Required |
+| `DB_PASSWORD` | Database password | Required |
+| `JWT_SECRET` | JWT signing secret (minimum 32 bytes) | Required |
+| `JWT_EXPIRATION` | Access token lifetime in milliseconds | `900000` |
+| `JWT_REFRESH_EXPIRATION` | Refresh token lifetime in milliseconds | `604800000` |
+| `JWT_ISSUER` | JWT issuer | `jwt-auth-template` |
+| `JWT_AUDIENCE` | JWT audience | `api-client` |
+| `ADMIN_USERNAME` | Initial administrator username | `admin` |
+| `ADMIN_PASSWORD` | Initial administrator password | `change-me` |
+| `ADMIN_EMAIL` | Initial administrator email | `admin@example.com` |
+| `MAX_SESSIONS` | Maximum concurrent sessions | `3` |
+| `CORS_ALLOWED_ORIGINS` | Allowed frontend origins | `http://localhost:3000` |
+
+Example configuration:
+
+```bash
+export DB_URL=jdbc:mariadb://localhost:3306/jwt_auth
+export DB_USERNAME=root
+export DB_PASSWORD=your_database_password
+
+export JWT_SECRET=your_secure_secret_of_at_least_32_bytes
+
+export JWT_EXPIRATION=900000
+export JWT_REFRESH_EXPIRATION=604800000
+
+export ADMIN_USERNAME=admin
+export ADMIN_PASSWORD=YourSecureAdminPassword123!
+export ADMIN_EMAIL=admin@example.com
+
+export MAX_SESSIONS=3
+export CORS_ALLOWED_ORIGINS=http://localhost:3000
+```
+
+**Important:** Never commit real passwords, database credentials or JWT secrets to GitHub. Use a securely generated random signing secret in production.
+
+### 4. Run the Application
+
+Using Maven Wrapper:
+
+Linux / macOS:
+
+```bash
+./mvnw spring-boot:run
+```
+
+Windows:
+
+```cmd
+mvnw.cmd spring-boot:run
+```
+
+Alternatively, using Maven:
+
+```bash
+mvn spring-boot:run
+```
+
+The API will be available at:
+
+```text
+http://localhost:8080
+```
+
+Hibernate automatically updates the database schema using the configured JPA settings.
+
+### 5. Initial Administrator Account
+
+On application startup, the application checks whether an administrator account exists.
+
+If no administrator exists, an initial administrator is created using the configured environment variables.
+
+The initial administrator can then access protected administration endpoints.
+
+## Testing the API
+
+You can test the API using:
+
+- [Postman](https://www.postman.com/)
+- [Insomnia](https://insomnia.rest/)
+- [API Playground](https://api-playground.marcpericot.es/)
+
+For authenticated requests, include the access token in the HTTP Authorization header:
+
+```http
+Authorization: Bearer YOUR_ACCESS_TOKEN
+```
+
+Example:
+
+```http
+GET /api/sessions HTTP/1.1
+Host: localhost:8080
+Authorization: Bearer YOUR_ACCESS_TOKEN
+```
+
+## API Response Structure
+
+Successful responses use a standardized structure:
+
+```json
+{
+  "success": true,
+  "data": {},
+  "error": null
+}
+```
+
+Error responses follow the corresponding error structure:
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "ERROR_CODE",
+    "message": "Error description",
+    "details": null
+  }
+}
+```
+
+## Security Configuration
+
+The application uses Spring Security with the following configuration:
+
+- CSRF disabled for the stateless REST API.
+- HTTP session creation disabled (`STATELESS`).
+- Public access to `/api/auth/**`.
+- Administrator-only access to `/api/admin/**`.
+- Authentication required for all other endpoints.
+- JWT authentication filter executed before the standard username/password authentication filter.
+- BCrypt password encoding.
+- Configurable CORS policy.
+- Custom authentication entry point and access denied handler.
+
+## Future Improvements
+
+Potential extensions include:
+
+- Automated integration and security tests.
+- OpenAPI / Swagger documentation.
+- Email verification and password recovery.
+- Account lockout policies.
+- Docker and Docker Compose deployment.
+- Rate limiting and brute-force protection.
+- Audit logging and session metadata.
+
+## License
+
+This project is available for educational and development purposes. Add a `LICENSE` file to the repository if you intend to distribute it under a specific open-source license.
+
 ---
- 2. **Tokens**
 
-| # | Name      | type                                   | Description|
-|---|------------|----------------------------------------|------------|
-| 1 | id         | bigint(20)                             |    Unique identifier of the token|
-| 2 | expired| bit(1))                            |    Indicates if the token has expired; set to `1` when the token’s lifetime is over time expired        |
-| 3 | revoked| bit(1)                           |  Indicates if the token has been revoked, e.g., after user logout          |
-| 4 | token| varchar(512)                           |  The actual token string used for authentication          |
-| 5 | token_type| enum('ACCESS', 'REFRESH')                           |  Specifies the purpose of the token: `ACCESS` for API access, `REFRESH` for refreshing access tokens        |
-| 6 | user_id| bigint(20)        |    Foreign key referencing the associated user (`users.id`)        |
----
- 3. **Notes**
-
-| # | Name      | type                                   | Description|
-|---|------------|----------------------------------------|------------|
-| 1 | id         | bigint(20)                             |    Unique identifier of the token|
-| 2 | title| text                           |    Title of the note       |
-| 3 | content|   varchar(255)                          |  Content or body of the note         |
-| 4 | created_at| datetime(6)                           |  Date and time when the note was created        |
-| 5 | user_id| bigint(20)        |    Foreign key referencing the associated user (`users.id`)        |
-
----
-# Security Design
-
-* Only **Access Tokens** can access protected endpoints (e.g. `/api/notes`)
-* Only **Refresh Tokens** are accepted at `/api/auth/refresh`
-* Tokens are persisted in the database
-* Tokens can be:
-  * Revoked
-  * Marked as expired
-* Access tokens are rotated on refresh
-* Stateless authentication (no session storage)
+**Developed by [Marc Pericot](https://marcpericot.es/)**
