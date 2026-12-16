@@ -1,9 +1,12 @@
+
 package com.marcptr.jwt.model;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
+
 import jakarta.persistence.*;
 import lombok.*;
+
 import com.marcptr.jwt.model.enums.TokenType;
 
 @Entity
@@ -31,8 +34,16 @@ public class Token {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TokenType tokenType;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "expires_at")
+    private LocalDateTime expiresAt;
+
+    @Column(name = "family_id")
+    private UUID familyId;
+
     private String jti;
 
     @PrePersist
