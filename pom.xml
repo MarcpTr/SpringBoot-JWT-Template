@@ -74,7 +74,33 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+<profiles>
 
+    <!-- DESARROLLO -->
+    <profile>
+        <id>dev</id>
+        <activation>
+            <activeByDefault>true</activeByDefault>
+        </activation>
+    </profile>
+
+    <!-- PRODUCCIÓN -->
+    <profile>
+        <id>prod</id>
+        <build>
+            <resources>
+                <resource>
+                    <directory>src/main/resources</directory>
+                    <excludes>
+                        <exclude>application.properties</exclude>
+                        <exclude>application-prod.properties</exclude>
+                    </excludes>
+                </resource>
+            </resources>
+        </build>
+    </profile>
+
+</profiles>
     <build>
         <plugins>
             <plugin>

@@ -10,7 +10,7 @@ public record RegisterRequest(
         @NotBlank(message = "{error.register.USERNAME_REQUIRED}")
         @Size(min = 2, max = 10, message = "{error.register.USERNAME_FORMAT}")
         @Pattern(
-                regexp = "^[a-zA-Z0-9]+$",
+                regexp = "^[a-zA-Z0-9_]+$",
                 message = "{error.register.USERNAME_FORMAT}"
         )
         String username,
